@@ -243,36 +243,25 @@ export const PROJECTS: Record<ProjectId, ProjectConfig> = {
   },
 };
 
-// Get project from URL pathname
+// Every registered project id, in PROJECTS order. Routes and static params
+// derive from this list, so registering a project in PROJECTS is enough for
+// every docs lookup to resolve it (#995).
+export const PROJECT_IDS = Object.keys(PROJECTS) as ProjectId[];
+
+// Find the project whose basePath is the given URL segment (the first segment
+// after /docs/). Returns undefined for a segment no project owns, such as a
+// general section like "community".
+export function getProjectFromSegment(
+  segment: string | undefined
+): ProjectConfig | undefined {
+  if (!segment) return undefined;
+  return Object.values(PROJECTS).find(project => project.basePath === segment);
+}
+
+// Get project from URL pathname; paths no project owns fall back to hive.
 export function getProjectFromPath(pathname: string): ProjectConfig {
-  if (pathname.startsWith("/docs/hotshot")) {
-    return PROJECTS.hotshot;
-  }
-  if (pathname.startsWith("/docs/pluk")) {
-    return PROJECTS.pluk;
-  }
-  if (pathname.startsWith("/docs/rationguard")) {
-    return PROJECTS.rationguard;
-  }
-  if (pathname.startsWith("/docs/promptargs")) {
-    return PROJECTS.promptargs;
-  }
-  if (pathname.startsWith("/docs/dibs")) {
-    return PROJECTS.dibs;
-  }
-  if (pathname.startsWith("/docs/crux")) {
-    return PROJECTS.crux;
-  }
-  if (pathname.startsWith("/docs/spektacular")) {
-    return PROJECTS.spektacular;
-  }
-  if (pathname.startsWith("/docs/buzzsaw")) {
-    return PROJECTS.buzzsaw;
-  }
-  if (pathname.startsWith("/docs/quorum")) {
-    return PROJECTS.quorum;
-  }
-  return PROJECTS.hive;
+  const match = /^\/docs\/([^/?#]+)/.exec(pathname);
+  return getProjectFromSegment(match?.[1]) ?? PROJECTS.hive;
 }
 
 // Get project by ID

@@ -12,7 +12,7 @@ import { canonicalUpstreamUrl } from '@/lib/canonicalUpstream'
 import { remarkStripMdxJs } from '@/lib/remarkStripMdxJs'
 import { logger } from '@/lib/logger'
 import { buildPageMap, canonicalRouteForFile, docsContentPath, getContentPath, isGeneralSectionFile } from '../page-map'
-import { CURRENT_VERSION, type ProjectId } from '@/config/versions'
+import { CURRENT_VERSION, PROJECT_IDS, PROJECTS, getProjectFromSegment, type ProjectId } from '@/config/versions'
 import { MeetingsPage } from '@/components/community/MeetingsPage'
 import fs from 'fs'
 import path from 'path'
@@ -20,7 +20,6 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 
 const HIVE_DOCS_PATH = process.env.HIVE_DOCS_PATH
-const STATIC_PROJECTS: ProjectId[] = ['hive', 'hotshot', 'pluk', 'rationguard', 'promptargs', 'dibs', 'crux', 'spektacular', 'buzzsaw', 'quorum']
 
 const INTEGRATIONS_DESCRIPTION =
   'Hive works with Claude Code, GitHub Copilot, Codex, Antigravity, IBM Bob, Goose, vLLM, llm-d and more.'
@@ -276,15 +275,14 @@ export function syncedSourceUrl(content: string): string | undefined {
 }
 
 function getProjectFromSlug(slug: string[]): { projectId: ProjectId | undefined; docSlug: string[] } {
-  const knownProjects: string[] = ['hive', 'hotshot', 'pluk', 'rationguard', 'promptargs', 'dibs', 'crux', 'spektacular', 'buzzsaw', 'quorum']
-  
-  if (slug.length > 0 && knownProjects.includes(slug[0])) {
+  const project = getProjectFromSegment(slug[0])
+  if (project) {
     return {
-      projectId: slug[0] as ProjectId,
+      projectId: project.id,
       docSlug: slug.slice(1)
     }
   }
-  
+
   return { projectId: undefined, docSlug: slug }
 }
 
@@ -482,13 +480,13 @@ export async function generateStaticParams(): Promise<Array<{ slug: string[] }>>
   
   collectParams(docsContentPath)
 
-  for (const projectId of STATIC_PROJECTS) {
+  for (const projectId of PROJECT_IDS) {
     const { routeMap } = buildPageMap(projectId)
     for (const routeKey of Object.keys(routeMap)) {
       // General sections are routed at /docs/<section>/..., not per project;
       // collectParams(docsContentPath) above already covers them.
       if (isGeneralSectionFile(routeKey)) continue
-      addParam([projectId, ...routeKey.split('/')])
+      addParam([PROJECTS[projectId].basePath, ...routeKey.split('/')])
     }
   }
   

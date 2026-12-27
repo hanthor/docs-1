@@ -1,26 +1,15 @@
 import { SidebarContainer } from '@/components/docs/SidebarContainer'
 import { buildPageMap } from '../page-map'
-import type { ProjectId } from '@/config/versions'
+import { getProjectFromSegment, type ProjectId } from '@/config/versions'
 
 type Props = {
   children: React.ReactNode
   params: Promise<{ slug: string[] }>
 }
 
-/** Detect project from the first URL segment */
+/** Detect project from the first URL segment; non-project segments use Hive's sidebar */
 function getProjectFromSlug(slug: string[]): ProjectId {
-  if (slug.length > 0) {
-    if (slug[0] === 'hotshot') return 'hotshot'
-    if (slug[0] === 'pluk') return 'pluk'
-    if (slug[0] === 'rationguard') return 'rationguard'
-    if (slug[0] === 'promptargs') return 'promptargs'
-    if (slug[0] === 'dibs') return 'dibs'
-    if (slug[0] === 'crux') return 'crux'
-    if (slug[0] === 'spektacular') return 'spektacular'
-    if (slug[0] === 'buzzsaw') return 'buzzsaw'
-    if (slug[0] === 'quorum') return 'quorum'
-  }
-  return 'hive'
+  return getProjectFromSegment(slug[0])?.id ?? 'hive'
 }
 
 interface PageMapNode {

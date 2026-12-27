@@ -6,21 +6,21 @@ import { buildPageMap, buildPageMapForBranch } from "../app/docs/page-map";
  * `src/app/docs/page-map.ts`. This is the entry point historically used
  * by branch-scoped previews; it is documented in-source as being kept
  * "for backwards compatibility" and is a thin delegate to
- * `buildPageMap('kubestellar')`.
+ * `buildPageMap()`, which defaults to `'hive'`.
  *
  * Prior to this suite the wrapper had zero coverage — no test file
  * imports or invokes it. A silent refactor that (a) turned the
  * delegation into a broken direct call, (b) dropped the async-ness,
  * or (c) started passing the caller's own arguments through would
  * change the shape of the returned build (a `pageMap`/`routeMap`/
- * `filePaths`/`contentPath` bundle for the `kubestellar` project) and
+ * `filePaths`/`contentPath` bundle for the `hive` project) and
  * every branch-preview build downstream would silently regress to
  * empty navigation.
  *
  * We lock four things here:
  *
  *   1. The wrapper is an async function returning a Promise.
- *   2. The resolved value is deep-equal to `buildPageMap('kubestellar')`
+ *   2. The resolved value is deep-equal to `buildPageMap('hive')`
  *      — i.e., no extra rewriting, no project-id substitution.
  *   3. The four documented top-level keys (`pageMap`, `routeMap`,
  *      `filePaths`, `contentPath`) are all present.
@@ -37,10 +37,10 @@ describe("buildPageMapForBranch — async delegation wrapper", () => {
     return returned.then(() => {});
   });
 
-  it('resolves to the exact same build as buildPageMap("kubestellar")', async () => {
+  it('resolves to the exact same build as buildPageMap("hive")', async () => {
     const [async_, sync] = await Promise.all([
       buildPageMapForBranch(),
-      Promise.resolve(buildPageMap("kubestellar")),
+      Promise.resolve(buildPageMap("hive")),
     ]);
     expect(async_).toEqual(sync);
   });

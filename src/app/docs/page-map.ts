@@ -1,64 +1,20 @@
 import { normalizePageMap } from 'nextra/page-map'
 import fs from 'fs'
 import path from 'path'
-import { type ProjectId } from '@/config/versions'
+import { PROJECTS, type ProjectId } from '@/config/versions'
 
 // Local docs path - docs are now in this repository
 export const docsContentPath = path.join(process.cwd(), 'docs', 'content')
 export const basePath = 'docs'
 
-// Get content path for a project
+// Get content path for a project (from its PROJECTS entry)
 export function getContentPath(projectId: ProjectId): string {
-  switch (projectId) {
-    case 'hotshot':
-      return path.join(process.cwd(), 'docs', 'content', 'hotshot')
-    case 'pluk':
-      return path.join(process.cwd(), 'docs', 'content', 'pluk')
-    case 'rationguard':
-      return path.join(process.cwd(), 'docs', 'content', 'rationguard')
-    case 'promptargs':
-      return path.join(process.cwd(), 'docs', 'content', 'promptargs')
-    case 'dibs':
-      return path.join(process.cwd(), 'docs', 'content', 'dibs')
-    case 'crux':
-      return path.join(process.cwd(), 'docs', 'content', 'crux')
-    case 'spektacular':
-      return path.join(process.cwd(), 'docs', 'content', 'spektacular')
-    case 'buzzsaw':
-      return path.join(process.cwd(), 'docs', 'content', 'buzzsaw')
-    case 'quorum':
-      return path.join(process.cwd(), 'docs', 'content', 'quorum')
-    case 'hive':
-    default:
-      return path.join(process.cwd(), 'docs', 'content', 'hive')
-  }
+  return path.join(process.cwd(), PROJECTS[projectId].contentPath)
 }
 
-// Get base path for a project
+// Get base path for a project (from its PROJECTS entry)
 export function getBasePath(projectId: ProjectId): string {
-  switch (projectId) {
-    case 'hotshot':
-      return 'docs/hotshot'
-    case 'pluk':
-      return 'docs/pluk'
-    case 'rationguard':
-      return 'docs/rationguard'
-    case 'promptargs':
-      return 'docs/promptargs'
-    case 'dibs':
-      return 'docs/dibs'
-    case 'crux':
-      return 'docs/crux'
-    case 'spektacular':
-      return 'docs/spektacular'
-    case 'buzzsaw':
-      return 'docs/buzzsaw'
-    case 'quorum':
-      return 'docs/quorum'
-    case 'hive':
-    default:
-      return 'docs/hive'
-  }
+  return `${basePath}/${PROJECTS[projectId].basePath}`
 }
 
 // Strong types for page-map nodes
@@ -627,30 +583,23 @@ function getNavStructure(projectId: ProjectId): Array<{ title: string; items: Na
   return [...getProjectNavStructure(projectId), ...NAV_STRUCTURE_GENERAL]
 }
 
-function getProjectNavStructure(projectId: ProjectId): Array<{ title: string; items: NavItem[] }> {
-  switch (projectId) {
-    case 'hotshot':
-      return NAV_STRUCTURE_HOTSHOT
-    case 'pluk':
-      return NAV_STRUCTURE_PLUK
-    case 'rationguard':
-      return NAV_STRUCTURE_RATIONGUARD
-    case 'promptargs':
-      return NAV_STRUCTURE_PROMPTARGS
-    case 'dibs':
-      return NAV_STRUCTURE_DIBS
-    case 'crux':
-      return NAV_STRUCTURE_CRUX
-    case 'spektacular':
-      return NAV_STRUCTURE_SPEKTACULAR
-    case 'buzzsaw':
-      return NAV_STRUCTURE_BUZZSAW
-    case 'quorum':
-      return NAV_STRUCTURE_QUORUM
-    case 'hive':
-    default:
-      return NAV_STRUCTURE_HIVE
-  }
+// A Record, not a switch: a project registered in PROJECTS without a nav
+// structure here is a type error rather than a silent fall back to Hive's.
+const PROJECT_NAV_STRUCTURES: Record<ProjectId, Array<{ title: string; items: NavItem[] }>> = {
+  hive: NAV_STRUCTURE_HIVE,
+  hotshot: NAV_STRUCTURE_HOTSHOT,
+  pluk: NAV_STRUCTURE_PLUK,
+  rationguard: NAV_STRUCTURE_RATIONGUARD,
+  promptargs: NAV_STRUCTURE_PROMPTARGS,
+  dibs: NAV_STRUCTURE_DIBS,
+  crux: NAV_STRUCTURE_CRUX,
+  spektacular: NAV_STRUCTURE_SPEKTACULAR,
+  buzzsaw: NAV_STRUCTURE_BUZZSAW,
+  quorum: NAV_STRUCTURE_QUORUM,
+}
+
+export function getProjectNavStructure(projectId: ProjectId): Array<{ title: string; items: NavItem[] }> {
+  return PROJECT_NAV_STRUCTURES[projectId]
 }
 
 export function buildPageMap(projectId: ProjectId = 'hive') {
