@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { logger } from "@/lib/logger";
 import { recordApiRequest } from "@/lib/metrics";
-import { PROJECTS, type ProjectId } from "@/config/versions";
+import { PROJECT_IDS } from "@/config/versions";
 
 const MAX_QUERY_LENGTH = 200;
 
@@ -155,7 +155,7 @@ function buildSearchIndex(): IndexedDoc[] {
   // Distinct nav files no project could read: they are missing from search
   // for the life of the process while the route still answers 200.
   const unreadable = new Set<string>();
-  for (const projectId of Object.keys(PROJECTS) as ProjectId[]) {
+  for (const projectId of PROJECT_IDS) {
     const { routeMap } = buildPageMap(projectId);
     // routeMap lists nav routes first, then flat fallback aliases for the same
     // file; index each file once, under its navigation route.

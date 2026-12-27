@@ -35,7 +35,8 @@ describe("project lookups derive from PROJECTS", () => {
     );
     expect(getBasePath(id)).toBe(`docs/${project.basePath}`);
     const nav = getProjectNavStructure(id);
-    expect(Array.isArray(nav) && nav.length > 0).toBe(true);
+    expect(Array.isArray(nav)).toBe(true);
+    expect(nav.length).toBeGreaterThan(0);
   });
 
   it("gives each project its own nav structure", () => {

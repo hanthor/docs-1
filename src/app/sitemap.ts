@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import fs from "fs";
 import path from "path";
-import { PROJECTS, type ProjectId } from "@/config/versions";
+import { PROJECT_IDS, PROJECTS } from "@/config/versions";
 import {
   buildPageMap,
   CANONICAL_ROUTE_OVERRIDES,
@@ -96,9 +96,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }
 
   // --- Project-specific docs ---
-  const projectIds = Object.keys(PROJECTS) as ProjectId[];
-
-  for (const projectId of projectIds) {
+  for (const projectId of PROJECT_IDS) {
     const { pageMap, routeMap, contentPath } = buildPageMap(projectId);
     const projectPrefix = `/docs/${PROJECTS[projectId].basePath}/`;
 
