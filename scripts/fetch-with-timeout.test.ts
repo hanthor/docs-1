@@ -227,6 +227,23 @@ describe("retryTransientFetchFailures", () => {
     expect(attempt).toHaveBeenCalledTimes(4);
   });
 
+  it("waits 15.5s in total by default before giving up on a 503", async () => {
+    // The 3.5s window of three retries was too short for a busy CDN.
+    const sleeps: number[] = [];
+    const sleep = async (ms: number) => {
+      sleeps.push(ms);
+    };
+    const attempt = vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      statusText: "Service Unavailable",
+      body: "",
+    }));
+    await retryTransientFetchFailures(attempt, { sleep });
+    expect(sleeps).toEqual([500, 1000, 2000, 4000, 8000]);
+    expect(attempt).toHaveBeenCalledTimes(6);
+  });
+
   it("returns the last transient response when retries are exhausted", async () => {
     const attempt = vi.fn(async () => ({
       ok: false,

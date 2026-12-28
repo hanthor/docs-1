@@ -40,6 +40,7 @@ let warnSpy: ReturnType<typeof vi.spyOn>;
 let errSpy: ReturnType<typeof vi.spyOn>;
 let origArgv1: string | undefined;
 let origFetch: typeof globalThis.fetch;
+let timerSpy: { mockRestore: () => void };
 let origEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>>;
 let fetchedUrls: string[];
 
@@ -140,6 +141,17 @@ beforeEach(() => {
     delete process.env[k];
   }
   origFetch = globalThis.fetch;
+  // Skip the retry backoff (15.5s for a page that stays 429/5xx). Shorter
+  // waits and the 30s fetch deadline keep their real delays.
+  const realSetTimeout = globalThis.setTimeout;
+  timerSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+    fn: () => void,
+    ms = 0
+  ) =>
+    realSetTimeout(
+      fn,
+      ms >= 500 && ms < 30000 ? 0 : ms
+    )) as typeof setTimeout);
   cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(caseDir);
   origArgv1 = process.argv[1];
   process.argv[1] = scriptPath;
@@ -153,6 +165,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = origFetch;
+  timerSpy.mockRestore();
   cwdSpy.mockRestore();
   exitSpy.mockRestore();
   logSpy.mockRestore();
