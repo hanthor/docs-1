@@ -81,6 +81,13 @@ describe("runbooks/nps-relay.md matches the relay", () => {
     }
   });
 
+  it("documents the install id log fields the relay emits", () => {
+    for (const field of ["installId", "installIds"]) {
+      expect(runbook).toContain(`\`${field}\``);
+      expect(relaySource).toContain(field);
+    }
+  });
+
   it("lists every log route the relay emits", () => {
     const block = relaySource.match(/const LOG_ROUTES[^}]*\}/)?.[0] ?? "";
     const routes = [...block.matchAll(/:\s*"([a-z-]+)"/g)].map(m => m[1]);

@@ -206,6 +206,14 @@ const NONCE_PATTERN = /^[0-9a-f]{32}$/;
 const TIMESTAMP_PATTERN = /^[0-9]{1,12}$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 /** Entry ids are `<zero-padded ms>-<uuid>`; also the hub's accepted id shape. */
+/** Most install ids one eviction log line lists; overflow is normally 1. */
+const MAX_EVICTED_LOG_INSTALL_IDS = 10;
+
+/** Filled by a handler once the request is authenticated, for the request log. */
+interface RequestLogContext {
+  installId?: string;
+}
+
 const ENTRY_ID_PATTERN = /^\d{13}-[0-9a-f-]{36}$/;
 const VERSION_DISALLOWED = /[^A-Za-z0-9._/-]/g;
 /** Control characters other than newline and tab. */
@@ -517,6 +525,30 @@ async function entryKeysOldestFirst(store: RelayStore): Promise<string[]> {
   return blobs.map(b => b.key).sort();
 }
 
+/**
+ * Distinct install ids of the entries about to be evicted, capped at
+ * MAX_EVICTED_LOG_INSTALL_IDS. Only values matching INSTALL_ID_PATTERN are
+ * kept; unreadable entries are skipped so a read failure never blocks eviction.
+ */
+async function evictedInstallIds(
+  store: RelayStore,
+  keys: string[]
+): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const key of keys.slice(0, MAX_EVICTED_LOG_INSTALL_IDS)) {
+    try {
+      const entry = (await store.get(key, { type: "json" })) as {
+        install_id?: unknown;
+      } | null;
+      const id = entry?.install_id;
+      if (typeof id === "string" && INSTALL_ID_PATTERN.test(id)) ids.add(id);
+    } catch {
+      // Attribution is best effort.
+    }
+  }
+  return [...ids];
+}
+
 /** Timestamps inside the window, from a stored rate record. */
 function liveTimes(rec: unknown, now: number): number[] {
   const times =
@@ -766,7 +798,8 @@ export function validateRegistration(
 async function handleRegister(
   req: Request,
   deps: RelayDeps,
-  now: number
+  now: number,
+  logCtx: RequestLogContext
 ): Promise<Response> {
   const { store } = deps;
   const bytes = await readBody(req, MAX_REGISTER_BODY_BYTES);
@@ -781,6 +814,7 @@ async function handleRegister(
   if (!signed || signed.installId !== reg.install_id) return UNAUTHORIZED();
   if (!verifySigned(signed, PURPOSE_REGISTER, bytes, reg.public_key, now))
     return UNAUTHORIZED();
+  logCtx.installId = signed.installId;
 
   const existing = await getInstall(store, reg.install_id);
   if (existing) {
@@ -878,7 +912,8 @@ function consumeNonce(
 async function handleSubmit(
   req: Request,
   deps: RelayDeps,
-  now: number
+  now: number,
+  logCtx: RequestLogContext
 ): Promise<Response> {
   const { store } = deps;
   const bytes = await readBody(req, MAX_SUBMIT_BODY_BYTES);
@@ -893,6 +928,7 @@ async function handleSubmit(
     return json(401, { error: "unknown install", code: UNKNOWN_INSTALL_CODE });
   if (!verifySigned(signed, PURPOSE_SUBMIT, bytes, install.public_key, now))
     return UNAUTHORIZED();
+  logCtx.installId = signed.installId;
   const replay = await consumeNonce(store, signed.installId, signed.nonce, now);
   if (replay) return replay;
 
@@ -948,12 +984,16 @@ async function handleSubmit(
     const keys = await entryKeysOldestFirst(store);
     const overflow = keys.length - MAX_ENTRIES;
     if (overflow > 0) {
-      await Promise.allSettled(
-        keys.slice(0, overflow).map(key => store.delete(key))
-      );
+      const evictedKeys = keys.slice(0, overflow);
+      const installIds = await evictedInstallIds(store, evictedKeys);
+      await Promise.allSettled(evictedKeys.map(key => store.delete(key)));
       // The hub has not pulled these, so they are lost; the request itself
       // still answers 201, so this line is the only trace of the loss.
-      logger.error(EVICTED_LOG_MESSAGE, { route: "nps", count: overflow });
+      logger.error(EVICTED_LOG_MESSAGE, {
+        route: "nps",
+        count: overflow,
+        ...(installIds.length > 0 ? { installIds } : {}),
+      });
     }
     return json(201, { ok: true });
   });
@@ -1022,7 +1062,9 @@ const LOG_ROUTES: Record<string, string> = {
 
 /**
  * Routes one request and emits one bounded structured log line (route from a
- * fixed set, method, status, duration; no paths, headers, IPs or bodies).
+ * fixed set, method, status, duration, and for the signed `nps` and
+ * `nps-register` routes the install id once its signature has verified; no
+ * paths, other headers, IPs or bodies).
  * The Netlify function is a thin wrapper around this.
  */
 export async function handleRelayRequest(
@@ -1030,20 +1072,23 @@ export async function handleRelayRequest(
   deps: RelayDeps
 ): Promise<Response> {
   const started = performance.now();
-  const res = await routeRelayRequest(req, deps);
+  const logCtx: RequestLogContext = {};
+  const res = await routeRelayRequest(req, deps, logCtx);
   const path = new URL(req.url).pathname.replace(/\/+$/, "");
   logger.info("nps relay request", {
     route: LOG_ROUTES[path] ?? "unknown",
     method: ["GET", "POST"].includes(req.method) ? req.method : "OTHER",
     status: res.status,
     durationMs: Math.round(performance.now() - started),
+    ...(logCtx.installId ? { installId: logCtx.installId } : {}),
   });
   return res;
 }
 
 async function routeRelayRequest(
   req: Request,
-  deps: RelayDeps
+  deps: RelayDeps,
+  logCtx: RequestLogContext
 ): Promise<Response> {
   const now = (deps.now ?? Date.now)();
   const path = new URL(req.url).pathname.replace(/\/+$/, "");
@@ -1051,12 +1096,12 @@ async function routeRelayRequest(
     if (path === RELAY_BASE_PATH) {
       if (req.method !== "POST")
         return json(405, { error: "method not allowed" });
-      return await handleSubmit(req, deps, now);
+      return await handleSubmit(req, deps, now, logCtx);
     }
     if (path === REGISTER_PATH) {
       if (req.method !== "POST")
         return json(405, { error: "method not allowed" });
-      return await handleRegister(req, deps, now);
+      return await handleRegister(req, deps, now, logCtx);
     }
     if (path === PENDING_PATH) {
       if (req.method !== "GET")

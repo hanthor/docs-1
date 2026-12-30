@@ -8,9 +8,11 @@ its logic, limits and signing format are in `netlify/nps-relay/relay.ts`.
 The relay is not covered by `/api/metrics` or `monitoring/docs-api-alerts.yml`.
 The signal is the function log: one `nps relay request` line per request with
 `route` (`nps`, `nps-register`, `nps-pending`, `nps-ack`), `method`, `status`
-and `durationMs`, plus `nps relay: internal error:` and the error class names
+and `durationMs` (plus `installId` on `nps` and `nps-register` lines whose
+signature verified: the public install UUID, never a secret), plus `nps relay: internal error:` and the error class names
 for every 500, and an error-level `nps relay evicted unpulled entries` line with
-`count` whenever a submission pushes unpulled responses out of the window. Read them in the Netlify UI under the site's Functions logs for
+`count` (and `installIds`, the distinct install ids of up to 10 evicted
+entries) whenever a submission pushes unpulled responses out of the window. Read them in the Netlify UI under the site's Functions logs for
 `nps`.
 
 ## Hub pull failing (503 or 401 on `nps-pending`)
@@ -37,8 +39,9 @@ that submission dropped.
    lines show `200`.
 4. Search the `nps` function logs for `nps relay evicted unpulled entries`.
    If there are none, no response was lost. Otherwise record the time of the
-   first and last such line and the sum of their `count` fields in the
-   postmortem ([postmortem-template.md](postmortem-template.md)): those
+   first and last such line, the sum of their `count` fields and the union of
+   their `installIds` in the postmortem
+   ([postmortem-template.md](postmortem-template.md)): those
    responses are gone and cannot be recovered.
 
 ## Rotating the hub pull secret
@@ -63,7 +66,11 @@ the window keeps filling, so do this in one sitting.
 ## A hive reports its responses never arrive
 
 Ask the hive operator for the status code their hive logs for the relay, or
-match it on `route=nps` / `route=nps-register` lines.
+match it on `route=nps` / `route=nps-register` lines. The hive operator can
+read their install id from `nps_relay_identity.json`; search the `nps` logs for
+that `installId` to confirm this hive's submission was accepted (a 201 line),
+and search `nps relay evicted unpulled entries` lines for it in `installIds` to
+see whether its entry was evicted before the hub pulled it.
 
 | Status                                            | Cause                                                                                                   | Action                                                                                                                                          |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
